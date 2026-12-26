@@ -1,0 +1,154 @@
+# Puyo bot
+
+Plays 1v1 by reading the screen and pressing keys. 2v2 still runs, but has not been worked on or tested since good8. For private rooms where everyone knows it is a bot.
+
+## Run (macOS)
+```
+python3 -m venv venv
+venv/bin/pip install numpy pillow mss pynput pyobjc
+venv/bin/python puyobot.py
+```
+Press **F8** before the round starts, F8 again to pause, **F6 / F7** for less / more key delay, **F9** to quit. macOS asks for Screen Recording and
+Accessibility permission. The engine (`brain.cpp`) is compiled on first start, so you need the Xcode command line tools.
+
+Four files are needed: `puyobot.py`, `screen.py`, `brain.cpp`, `matchlog.py` (the last one only for the logs).
+
+**F10** = play the next board. Only needed if the bot picked the wrong one; it then stays there.
+
+**F1** = correct the result of the last game in the log: once = won, twice = lost, three times = cancelled.
+
+The bot stays off F2 to F5: players report hidden commands on them in the Steam version (F2 = strongest computer player
+while picking its character, F5 = the computer player loses at once).
+
+## Logs
+Say who you play, so that it is in the log: `venv/bin/python puyobot.py --vs "Dark Prince"`.
+Quit with F9 and send **one file: `logs/<date-time>.zip`**. It holds every game, every move with the reason for it, what
+the screen looked like to the bot, pictures from just before to just after each problem, and a few full-size pictures of the game.
+```
+venv/bin/python matchlog.py --replay logs/SESSION.zip            # read and decide it all again with today's code
+venv/bin/python matchlog.py --case logs/SESSION.zip 17 NAME      # move 17 becomes a test in tests/cases/
+```
+
+## The two dots (top right, left of the orange recording dot)
+| | Left dot: my attack | Right dot: the match |
+|---|---|---|
+| Ring | How much of what buries them I have. Bright = within the 3 pairs I can see, dim = in 6 pairs | My chance to win. Half = even, green = ahead, red = behind |
+| Green | Building, or waiting for a match | |
+| Grey | Paused | Nothing to worry about |
+| Blue | | They build faster than I do |
+| Yellow | Setting up an attack | Garbage is coming, I can cancel it |
+| White | My chain is going off | |
+| Red | About to lose | More is coming than I can cancel |
+| Purple | Cannot read the screen | Cannot read the screen |
+
+F6 / F7 show the new delay there for a moment. The chance to win is a rough guide: it was learned from bot games.
+
+## Check the screen reading
+```
+venv/bin/python screen.py screenshot.png
+```
+The game is found by the shape of its boards, so resolution, black bars and windows do not matter. Tested with a real 1v1
+screenshot put on 13 screens (720p to 4K, 16:10, 21:9, 4:3, windows), each in 6 colour variations and from both seats: all 78 right.
+2v2 was only tested with small real pictures. A window may be moved during a match; the bot finds it again after about 2 seconds.
+
+**Which board is mine?** The one with the landing dots, as the game shows them only to the player who controls the pair. If two
+boards have dots (two people at one screen), the bot nudges its first pair right and back and sees which one follows.
+
+## How it copes with a real screen
+- A new piece counts only if the "next" box really moved up. A flicker is ignored.
+- The board is matched against every way the last piece can have landed, so one unreadable puyo hides nothing.
+- The small landing dots show where the piece will fall. If a key was missed, it is corrected while the piece falls.
+  Keep the landing dots switched on in the game.
+- The game is measured from the board frames, not the screen edges, so a dark edge or a fade cannot upset it.
+- The first pair is played too, even if the bot is switched on while it is already falling.
+- If a flash hides the board, the bot keeps its memory. If nothing new is seen for 4 seconds, it measures the screen again.
+- If a pair lands somewhere else, the bot lets go of "down" at once, or the next pair would shoot down as well.
+- A correction for a missed key is only made while that same pair is still falling.
+- A new round is noticed, so garbage from the last round is not counted.
+- With delay x0 the bot turns and moves at the same time. x0 is the strongest setting: every key press costs time.
+
+## Test
+```
+venv/bin/python -m unittest discover tests
+venv/bin/python arena.py --solo                      # also: --garbage steady | burst
+venv/bin/python arena.py --versus baseline           # also: --teams, --equal-speed
+venv/bin/python arena.py --versus noearly            # same bot with early firing off
+```
+`baseline/` is the original bot, unchanged.
+
+## How it decides
+1. Try every placement of the three visible pieces and list each chain they can fire.
+2. Forecast how fast both boards can grow, then a small network (trained on the bot's own games) gives the chance to win
+   for each attack and for building on. The best one is played.
+3. If attacking and building on are close (about 1 move in 6), both are played out 16 times by two quick copies of the bot.
+   This happens while the piece before is still falling, so it costs no time. (1v1 only.)
+4. Otherwise build toward the biggest chain over several random futures.
+
+**Both players get the same pairs.** The bot remembers every pair the opponent was shown. Whoever is behind can see further: if the
+opponent is 5 pairs ahead, the bot knows its own next 8 pairs instead of 3, and it knows as much about the opponent's when it is
+ahead itself. If a flash hides some of them, it keeps what it knew and finds its place again later.
+
+It is never told who it plays, and there is one set of settings.
+
+## Settings to check against the real game
+| Where | Setting | Assumed |
+|---|---|---|
+| `puyobot.py` | `CHAIN_STEP`, `PIECE_TIME` | 1.37 s per chain link, 1.00 s per piece (measured in real games) |
+| `puyobot.py` | `points_per_garbage` | 70, falling after 96 s |
+| `brain.cpp` | `POWER` and bonus tables | Puyo Puyo Tsu |
+| `brain.cpp` | `P_SHARED` | 0: partners do not share a garbage queue |
+
+## Results (simulator, seeds never used for tuning)
+At the old test speed, with an earlier version.
+Same pieces for both sides, 0.67 s per piece and 1.2 s per chain link, rivals unmodified.
+| Rival | Won |
+|---|---|
+| puyoAI6 | 60 of 60 (100%) |
+| lys | 56 of 60 (93%) |
+| PuyoSim2 Aggressive | 52 of 60 (87%) |
+| PuyoSim2 Chain builder | 51 of 60 (85%) |
+| PuyoSim2 Opener master | 51 of 60 (85%) |
+| PuyoSim2 Maximum | 127 of 160 (79%): just below the goal |
+| PuyoSim2 Strong | 132 of 160 (82%) |
+| **ama** | **138 of 220 (63%): below the 80% goal** |
+
+At the speed measured in real games (1.37 pairs per chain link), against the real bots:
+| Rival | good9 | good8 |
+|---|---|---|
+| **ama** | **73 of 120 (61%): below the 80% goal** | 78 of 120 (65%), same games |
+| PuyoSim2 Maximum | 49 of 60 (82%) | 50 of 60 (83%) |
+| PuyoSim2 Strong | 52 of 60 (87%) | 49 of 60 (82%) |
+| PuyoSim2 Aggressive | 33 of 40 (82%) | |
+| PuyoSim2 Chain builder | 32 of 40 (80%) | |
+| PuyoSim2 Opener master | 38 of 40 (95%) | |
+| lys | 34 of 40 (85%) | |
+| puyoAI6 | 39 of 40 (98%) | |
+| good8's brain, same speed, full strength | 89 of 182 (49%): level | |
+
+40 games are accurate to about 12 points either way, 60 to about 10, 120 to about 8.
+
+**What is better than good8 is the speed, not the brain.** All games above are played at equal speed for both sides. good9 looks at the
+screen with one picture instead of three, and needs about 0.9 s per pair instead of 1.05 s in the fake test game. With the same brain on
+both sides, the player who is 16% faster wins 68% (298 games). How much of it is left on a real Mac is not known yet: the log shows it.
+
+| Other checks | Goal | Result |
+|---|---|---|
+| Survives 80 turns of steady garbage | 95% | 37 of 40 (92%): just below |
+| Alive after one 30-garbage hit | 80% | 37 of 40 (92%) |
+| Early-fire positions | 27 of 30 | 28 of 30 |
+| Fake game with flicker, flashes, garbage and lost keys | no faults | 211 moves: none skipped, none for the wrong pair, all landed right |
+
+**All clear:** aiming for all clears is off. It won 84% of the rare starts where the first two pairs are one colour against a copy
+of the bot, but cost about 15 points against ama, Maximum and Strong (128 equal games).
+
+**Speed matters most.** In tests, being 12% slower per piece cost about 17 points of win rate.
+If the machine is slow or busy, moves are no longer prepared in time; `PLAYOUT_MS = 0` turns the playouts off.
+
+## Checksums
+`python puyobot.py --selftest` prints these after pasting. Run it first.
+| File | Checksum |
+|---|---|
+| `brain.cpp` | fb95826e09d9 |
+| `puyobot.py` | 06e39cf9dba5 |
+| `screen.py` | 15dcd02323dd |
+| `matchlog.py` | 8b9f0797ea8c |

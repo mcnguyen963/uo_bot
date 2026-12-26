@@ -1,0 +1,1 @@
+{"time": 1798218680.284, "e": "session", "clock": "2026-12-26 00:11:20", "system": "Darwin 25.4.0 arm64", "python": "3.10.11", "code": {"puyobot.py": "f1a31e7fdfdf", "screen.py": "15dcd02323dd", "brain.cpp": "7b773bc37e93", "matchlog.py": "8b9f0797ea8c"}, "THINK_MS": 110, "SAMPLES": 8, "WIDTH": 120, "DEPTH": 12, "AHEAD_MS": 50, "THREADS": 8, "DELAY": 1.0, "VS": null}
